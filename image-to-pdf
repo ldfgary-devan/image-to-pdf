@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>图片合并 PDF 工具</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    background: #f5f5f3;
+    min-height: 100vh;
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    padding: 2rem 1rem;
+    color: #1a1a1a;
+  }
+  #app {
+    width: 100%;
+    max-width: 720px;
+  }
+  h1 {
+    font-size: 22px;
+    font-weight: 600;
+    margin-bottom: 4px;
+    letter-spacing: -0.3px;
+  }
+  .subtitle {
+    font-size: 14px;
+    color: #666;
+    margin-bottom: 1.5rem;
+  }
+  #drop-zone {
+    border: 1.5px dashed #bbb;
+    border-radius: 12px;
+    padding: 2.5rem 1.5rem;
+    text-align: center;
+    cursor: pointer;
+    transition: border-color 0.15s, background 0.15s;
+    background: #fff;
+    position: relative;
+  }
+  #drop-zone:hover, #drop-zone.drag-over {
+    border-color: #378ADD;
+    background: #EBF4FD;
+  }
+  #drop-zone input[type=file] {
+    position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%;
+  }
+  #drop-icon { font-size: 32px; margin-bottom: 10px; display: block; }
+  #drop-label { font-size: 15px; font-weight: 500; margin-bottom: 4px; }
+  #drop-sub { font-size: 13px; color: #888; }
+
+  #preview-section { margin-top: 1.5rem; display: none; }
+  #preview-header {
+    display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px;
+  }
+  #img-count { font-size: 13px; color: #666; }
+  #hint { font-size: 12px; color: #aaa; }
+
+  #preview-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+    gap: 10px;
+  }
+  .thumb-card {
+    border-radius: 8px;
+    border: 1px solid #e5e5e5;
+    background: #fff;
+    overflow: hidden;
+    position: relative;
+    cursor: grab;
+    transition: box-shadow 0.15s, transform 0.15s;
+    user-select: none;
+  }
+  .thumb-card:hover { box-shadow: 0 2px 8px rgba(0,0,0,0.1); }
+  .thumb-card:active { cursor: grabbing; transform: scale(0.97); }
+  .thumb-card.dragging { opacity: 0.35; }
+  .thumb-card.drag-target { border-color: #378ADD; box-shadow: 0 0 0 2px #378ADD55; }
+  .thumb-img { width: 100%; height: 90px; object-fit: cover; display: block; pointer-events: none; }
+  .thumb-footer {
+    padding: 5px 7px;
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .thumb-name {
+    font-size: 11px; color: #777;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1;
+  }
+  .thumb-del {
+    background: none; border: none; cursor: pointer;
+    color: #aaa; font-size: 14px; line-height: 1;
+    padding: 0 0 0 4px; transition: color 0.1s;
+  }
+  .thumb-del:hover { color: #e24b4a; }
+  .thumb-badge {
+    position: absolute; top: 5px; left: 5px;
+    background: rgba(0,0,0,0.5); color: #fff;
+    font-size: 11px; font-weight: 600;
+    padding: 2px 6px; border-radius: 4px;
+  }
+
+  #options {
+    margin-top: 1.25rem;
+    display: grid; grid-template-columns: 1fr 1fr; gap: 12px;
+  }
+  .opt-group label {
+    display: block; font-size: 12px; color: #666; margin-bottom: 5px;
+  }
+  .opt-group select, .opt-group input[type=text] {
+    width: 100%; padding: 7px 10px; font-size: 13px;
+    border: 1px solid #ddd; border-radius: 6px;
+    background: #fff; outline: none;
+    transition: border-color 0.15s;
+  }
+  .opt-group select:focus, .opt-group input[type=text]:focus { border-color: #378ADD; }
+
+  #actions { margin-top: 1.25rem; display: flex; gap: 10px; align-items: center; }
+  #btn-generate {
+    flex: 1; padding: 0.65rem 1.2rem;
+    border-radius: 8px;
+    border: 1px solid #378ADD;
+    background: #EBF4FD;
+    color: #0C447C;
+    font-size: 14px; font-weight: 500; cursor: pointer;
+    transition: background 0.15s;
+  }
+  #btn-generate:hover { background: #B5D4F4; }
+  #btn-generate:disabled { opacity: 0.5; cursor: not-allowed; }
+  #btn-clear {
+    padding: 0.65rem 1rem;
+    border-radius: 8px; border: 1px solid #ddd;
+    background: #fff; color: #666;
+    font-size: 13px; cursor: pointer;
+    transition: background 0.15s;
+  }
+  #btn-clear:hover { background: #f5f5f3; }
+
+  #progress-bar {
+    display: none; margin-top: 10px; height: 4px;
+    border-radius: 2px; background: #eee; overflow: hidden;
+  }
+  #progress-fill { height: 100%; background: #378ADD; width: 0%; transition: width 0.2s; }
+  #status { margin-top: 8px; font-size: 13px; color: #666; display: none; }
+
+  @media (max-width: 480px) {
+    #options { grid-template-columns: 1fr; }
+    #preview-grid { grid-template-columns: repeat(auto-fill, minmax(90px, 1fr)); }
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <h1>🖼 图片合并 PDF</h1>
+  <p class="subtitle">本地处理，不上传任何数据。支持拖拽排序。</p>
+
+  <div id="drop-zone">
+    <input type="file" id="file-input" accept="image/*" multiple />
+    <span id="drop-icon">📂</span>
+    <div id="drop-label">拖拽图片到此处，或点击选择文件</div>
+    <div id="drop-sub">支持 JPG、PNG、WebP、GIF — 可多选</div>
+  </div>
+
+  <div id="preview-section">
+    <div id="preview-header">
+      <span id="img-count"></span>
+      <span id="hint">拖拽卡片可调整页面顺序</span>
+    </div>
+    <div id="preview-grid"></div>
+
+    <div id="options">
+      <div class="opt-group">
+        <label>页面尺寸</label>
+        <select id="page-size">
+          <option value="a4">A4 (210×297mm)</option>
+          <option value="a3">A3 (297×420mm)</option>
+          <option value="letter">Letter (216×279mm)</option>
+          <option value="fit">适应图片尺寸</option>
+        </select>
+      </div>
+      <div class="opt-group">
+        <label>页面方向</label>
+        <select id="orientation">
+          <option value="portrait">纵向</option>
+          <option value="landscape">横向</option>
+          <option value="auto">自动（按图片）</option>
+        </select>
+      </div>
+      <div class="opt-group">
+        <label>图片边距 (mm)</label>
+        <select id="margin">
+          <option value="0">无边距</option>
+          <option value="5" selected>5mm</option>
+          <option value="10">10mm</option>
+          <option value="15">15mm</option>
+        </select>
+      </div>
+      <div class="opt-group">
+        <label>输出文件名</label>
+        <input type="text" id="filename" value="合并图片" />
+      </div>
+    </div>
+
+    <div id="actions">
+      <button id="btn-generate">⬇ 生成 PDF 并下载</button>
+      <button id="btn-clear">清空</button>
+    </div>
+    <div id="progress-bar"><div id="progress-fill"></div></div>
+    <div id="status"></div>
+  </div>
+</div>
+
+<script>
+const fileInput = document.getElementById('file-input');
+const dropZone = document.getElementById('drop-zone');
+const previewSection = document.getElementById('preview-section');
+const previewGrid = document.getElementById('preview-grid');
+const imgCount = document.getElementById('img-count');
+const btnGenerate = document.getElementById('btn-generate');
+const btnClear = document.getElementById('btn-clear');
+const progressBar = document.getElementById('progress-bar');
+const progressFill = document.getElementById('progress-fill');
+const status = document.getElementById('status');
+let images = [], dragSrc = null;
+
+function updateCount() { imgCount.textContent = `已添加 ${images.length} 张图片`; }
+function loadFile(file) {
+  return new Promise(res => {
+    const r = new FileReader();
+    r.onload = e => res({ file, src: e.target.result, name: file.name });
+    r.readAsDataURL(file);
+  });
+}
+async function addFiles(files) {
+  const loaded = await Promise.all(Array.from(files).map(loadFile));
+  images.push(...loaded);
+  renderGrid();
+  previewSection.style.display = 'block';
+  updateCount();
+}
+function renderGrid() {
+  previewGrid.innerHTML = '';
+  images.forEach((img, i) => {
+    const card = document.createElement('div');
+    card.className = 'thumb-card';
+    card.draggable = true;
+    card.dataset.idx = i;
+    card.innerHTML = `<img class="thumb-img" src="${img.src}" alt="${img.name}" /><span class="thumb-badge">${i+1}</span><div class="thumb-footer"><span class="thumb-name">${img.name}</span><button class="thumb-del" data-idx="${i}">✕</button></div>`;
+    card.addEventListener('dragstart', () => { dragSrc = i; setTimeout(() => card.classList.add('dragging'), 0); });
+    card.addEventListener('dragend', () => card.classList.remove('dragging'));
+    card.addEventListener('dragover', e => { e.preventDefault(); card.classList.add('drag-target'); });
+    card.addEventListener('dragleave', () => card.classList.remove('drag-target'));
+    card.addEventListener('drop', e => {
+      e.preventDefault(); card.classList.remove('drag-target');
+      if (dragSrc !== null && dragSrc !== i) {
+        const moved = images.splice(dragSrc, 1)[0];
+        images.splice(i, 0, moved);
+        renderGrid(); updateCount();
+      }
+      dragSrc = null;
+    });
+    card.querySelector('.thumb-del').addEventListener('click', e => {
+      e.stopPropagation();
+      images.splice(parseInt(e.target.dataset.idx), 1);
+      renderGrid(); updateCount();
+      if (images.length === 0) previewSection.style.display = 'none';
+    });
+    previewGrid.appendChild(card);
+  });
+}
+dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('drag-over'); });
+dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drag-over'));
+dropZone.addEventListener('drop', e => { e.preventDefault(); dropZone.classList.remove('drag-over'); addFiles(e.dataTransfer.files); });
+fileInput.addEventListener('change', e => { if (e.target.files.length) addFiles(e.target.files); });
+btnClear.addEventListener('click', () => {
+  images = []; previewSection.style.display = 'none';
+  status.style.display = 'none'; progressBar.style.display = 'none'; fileInput.value = '';
+});
+function setStatus(msg) { status.textContent = msg; status.style.display = 'block'; }
+function setProgress(p) { progressBar.style.display = 'block'; progressFill.style.width = p + '%'; }
+
+btnGenerate.addEventListener('click', async () => {
+  if (!images.length) return;
+  btnGenerate.disabled = true;
+  setStatus('正在生成 PDF...');
+  setProgress(5);
+  try {
+    const { jsPDF } = window.jspdf;
+    const pageSize = document.getElementById('page-size').value;
+    const orientSetting = document.getElementById('orientation').value;
+    const margin = parseInt(document.getElementById('margin').value);
+    const filename = (document.getElementById('filename').value.trim() || '合并图片') + '.pdf';
+    const pageSizes = { a4: [210,297], a3: [297,420], letter: [216,279] };
+    let pdf = null;
+    for (let i = 0; i < images.length; i++) {
+      setProgress(5 + Math.round((i / images.length) * 85));
+      setStatus(`处理第 ${i+1} / ${images.length} 张...`);
+      await new Promise(r => setTimeout(r, 10));
+      const imgEl = new Image();
+      await new Promise((res, rej) => { imgEl.onload = res; imgEl.onerror = rej; imgEl.src = images[i].src; });
+      const iw = imgEl.naturalWidth, ih = imgEl.naturalHeight;
+      let orient = orientSetting === 'auto' ? (iw >= ih ? 'l' : 'p') : (orientSetting === 'landscape' ? 'l' : 'p');
+      let pw, ph;
+      if (pageSize === 'fit') {
+        pw = iw * 0.264583; ph = ih * 0.264583;
+        if (orient === 'l') [pw, ph] = [ph, pw];
+      } else {
+        [pw, ph] = pageSizes[pageSize];
+        if (orient === 'l') [pw, ph] = [ph, pw];
+      }
+      if (!pdf) pdf = new jsPDF({ orientation: orient, unit: 'mm', format: pageSize === 'fit' ? [pw, ph] : pageSize });
+      else pdf.addPage(pageSize === 'fit' ? [pw, ph] : pageSize, orient);
+      const availW = pw - margin*2, availH = ph - margin*2;
+      const ratio = Math.min(availW/iw, availH/ih);
+      const dw = iw*ratio, dh = ih*ratio;
+      pdf.addImage(images[i].src, images[i].file.type === 'image/png' ? 'PNG' : 'JPEG',
+        margin + (availW-dw)/2, margin + (availH-dh)/2, dw, dh);
+    }
+    setProgress(100);
+    pdf.save(filename);
+    setStatus(`✓ 完成！共 ${images.length} 页 → ${filename}`);
+  } catch(err) {
+    setStatus('生成失败：' + err.message);
+  } finally {
+    btnGenerate.disabled = false;
+  }
+});
+</script>
+</body>
+</html>
